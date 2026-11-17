@@ -5,10 +5,13 @@ import { Verifier } from 'verifier/Verifier';
 import passport from 'passport';
 import { replaceParamsInUrl } from '@utils/replaceParamsInUrl';
 import { getBaseUrl } from '@utils/getBaseUrl';
+import { PresentationDuringIssuanceState, validateRedirectUri } from 'verifier/PresentationDuringIssuance';
 
 const debug = Debug("verifier:createOffer");
 interface CreateOfferRequest {
     dcql:any;
+    presentation_during_issuance?:boolean;
+    redirectUri?:string;
 }
 
 interface CreateOfferResponse {
@@ -45,6 +48,22 @@ export function createDcqlOffer(verifier: Verifier, createOfferPath: string, off
             }
             else {
                 return sendErrorResponse(response, 400, 'DCQL JSON object not found');
+            }
+
+            // presentation during issuance (see DESIGN_PRESENTATION_DURING_ISSUANCE.md, 4.2.3)
+            if (request.body.presentation_during_issuance === true) {
+                const state:PresentationDuringIssuanceState = {};
+                if (request.body.redirectUri !== undefined) {
+                    const error = validateRedirectUri(verifier, request.body.redirectUri);
+                    if (error) {
+                        return sendErrorResponse(response, 400, error);
+                    }
+                    state.redirectUri = request.body.redirectUri;
+                }
+                session.data.presentationDuringIssuance = state;
+            }
+            else if (request.body.redirectUri !== undefined) {
+                return sendErrorResponse(response, 400, 'redirectUri requires presentation_during_issuance');
             }
 
             const rp = await verifier.getRPForSession(session);

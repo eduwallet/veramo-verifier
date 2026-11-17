@@ -34,6 +34,9 @@ export interface VPResult {
     nonce?:string;
     state?:string;
     messages:Message[];
+    // only in the check-offer response of a presentation during issuance request
+    presentationDuringIssuanceSession?:string;
+    responseCode?:string;
 }
 
 export class RP {
@@ -157,7 +160,7 @@ export class RP {
         return true;
     }
 
-    public async processResponse(state:string, response:AuthorizationResponse) {
+    public async processResponse(state:string, response:AuthorizationResponse, awaitVerification:boolean = false) {
         // whatever happens, our state switches to RESPONSE to indicate we received something
         this.session.data.status = RPStatus.PROCESSING;
 
@@ -209,8 +212,15 @@ export class RP {
             }
 
             if (resultObject) {
-                // purposely NOT awaiting this async method, so we can return to the wallet quickly
-                this.parseVPToken(resultObject);
+                if (awaitVerification) {
+                    // presentation during issuance: the wallet gets a value that is only released
+                    // after a successful verification, so we have to wait for the outcome
+                    await this.parseVPToken(resultObject);
+                }
+                else {
+                    // purposely NOT awaiting this async method, so we can return to the wallet quickly
+                    this.parseVPToken(resultObject);
+                }
             }
             else {
                 this.session.data.result!.messages.push({

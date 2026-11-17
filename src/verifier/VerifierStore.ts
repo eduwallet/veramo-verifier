@@ -29,7 +29,8 @@ async function readFromDB()
                 path: obj.path,
                 did: obj.did,
                 adminToken: obj.admin_token,
-                presentations: JSON.parse(obj.presentations)
+                presentations: JSON.parse(obj.presentations),
+                allowedRedirectUris: obj.allowed_redirect_uris ? JSON.parse(obj.allowed_redirect_uris) : []
             }
             const verifier = new Verifier(cfg);
             await verifier.initialise();
@@ -71,6 +72,7 @@ async function readFromFile()
                     obj.did = opt.did;
                     obj.admin_token = opt.adminToken;
                     obj.presentations = JSON.stringify(opt.presentations);
+                    obj.allowed_redirect_uris = JSON.stringify(opt.allowedRedirectUris ?? []);
                     await repo.save(obj);
                 }
             }

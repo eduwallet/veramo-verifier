@@ -37,6 +37,10 @@ export class Verifier extends BaseEntity {
     //@ts-expect-error has no initializer
     metadata: string
 
+    // JSON array of the redirect URIs that create-dcql-offer may hand to wallets
+    @Column({ type: 'text', nullable: true })
+    allowed_redirect_uris?: string | null
+
     @BeforeInsert()
     setSaveDate() {
         this.saveDate = new Date()

@@ -37,10 +37,11 @@ interface StoreRequest {
     did:string;
     admin_token:string;
     metadata?:string;
+    allowed_redirect_uris?:string;
     presentations:string;
 }
 
-async function setData(obj:Verifier, name:string, path:string, did:string, admin_token:string, presentations:string, metadata?:string)
+async function setData(obj:Verifier, name:string, path:string, did:string, admin_token:string, presentations:string, metadata?:string, allowed_redirect_uris?:string)
 {
     obj.path = path;
     obj.name = name;
@@ -48,6 +49,9 @@ async function setData(obj:Verifier, name:string, path:string, did:string, admin
     obj.admin_token = admin_token;
     obj.metadata = metadata ?? '';
     obj.presentations = presentations;
+    if (allowed_redirect_uris !== undefined) {
+        obj.allowed_redirect_uris = allowed_redirect_uris;
+    }
 }
 
 export async function storeVerifier(request: Request<StoreRequest>, response: Response) {
@@ -61,7 +65,7 @@ export async function storeVerifier(request: Request<StoreRequest>, response: Re
             throw new Error("Verifier not found for POST");
         }
 
-        await setData(obj, request.body.name, request.body.path, request.body.did, request.body.admin_token, request.body.presentations, request.body.metadata);
+        await setData(obj, request.body.name, request.body.path, request.body.did, request.body.admin_token, request.body.presentations, request.body.metadata, request.body.allowed_redirect_uris);
         await repo.save(obj);
 
         return response.status(200).json(await verifierToScheme(obj));
@@ -79,6 +83,7 @@ interface CreateRequest {
     did:string;
     admin_token:string;
     metadata?:string;
+    allowed_redirect_uris?:string;
     presentations:string;
 }
 export async function createVerifier(request: Request<CreateRequest>, response: Response) {
@@ -93,7 +98,7 @@ export async function createVerifier(request: Request<CreateRequest>, response: 
         }
 
         const obj = new Verifier();
-        await setData(obj, request.body.name, request.body.path, request.body.did, request.body.admin_token, request.body.presentations, request.body.metadata);
+        await setData(obj, request.body.name, request.body.path, request.body.did, request.body.admin_token, request.body.presentations, request.body.metadata, request.body.allowed_redirect_uris);
         await repo.save(obj);
 
         const json = await verifierToScheme(obj);

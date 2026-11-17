@@ -29,6 +29,15 @@ export function checkOffer(verifier: Verifier, checkPath: string) {
             };
             if (session.data.status == RPStatus.RESPONSE) {
                 responseObject.result = session.data.result;
+                // presentation during issuance: the values that the issuer compares with what the wallet sends
+                const pdi = session.data.presentationDuringIssuance;
+                if (responseObject.result && pdi?.session) {
+                    responseObject.result = {
+                        ...responseObject.result,
+                        presentationDuringIssuanceSession: pdi.session,
+                        ...(pdi.responseCode && { responseCode: pdi.responseCode })
+                    };
+                }
             }
             return response.send(responseObject);
         } catch (e) {

@@ -95,6 +95,7 @@ function verifierToJson(obj:Verifier):string
         ...(obj.admin_token && {adminToken: obj.admin_token}),
         did: obj.did,
         presentations: JSON.parse(obj.presentations ?? '[]'),
+        ...(obj.allowed_redirect_uris && {allowedRedirectUris: JSON.parse(obj.allowed_redirect_uris)}),
         ...(obj.metadata && {metadata: JSON.parse(obj.metadata)})
     }, null, 4);
 }

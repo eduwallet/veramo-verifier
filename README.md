@@ -211,6 +211,23 @@ The Veramo-Verifier replies with a response object containing the following data
 }
 ```
 
+#### Presentation during issuance
+
+An issuer that verifies a presentation before it issues a credential adds two optional fields to the POST data:
+
+```json
+{
+  "dcql": { <dcql query> },
+  "presentation_during_issuance": true,
+  "redirectUri": "https://issuer.example/as/continue"
+}
+```
+
+* `presentation_during_issuance` (default `false`): the Veramo-Verifier waits for the verification of the wallet response. If the verification succeeds, the `direct_post` response is a JSON object with a random `presentation_during_issuance_session`. Otherwise it is a `400` with `{"error": "invalid_request"}`. The value is also returned in the `result` of the check offer response as `presentationDuringIssuanceSession`. A response is accepted if it contains at least one credential and all messages have one of the codes `JWT_VERIFIED`, `CREDENTIAL_OK`, `STATUS_LIST_VALID`, `NO_STATUS_LIST`, `VCDM1.1`, `VCDM2` or `OIDFED_OK`.
+* `redirectUri` (only with `presentation_during_issuance`): the URI that the wallet sends the user agent to after a successful response. It must be an `https` URI without fragment and has to match (origin and path) one of the `allowedRedirectUris` of the verifier. The `direct_post` response contains it as `redirect_uri`, with a random `response_code` added. The code is also in the check offer `result` as `responseCode`.
+
+`allowedRedirectUris` is a list in the verifier configuration (and `allowed_redirect_uris`, a JSON encoded list, in the administration API). Without entries, no `redirectUri` is accepted.
+
 ### Check Offer
 
 `/:instance/api/check-offer/:state`
@@ -272,7 +289,7 @@ When the last status is returned, the response object is extended with the `resu
 }
 ```
 
-As mentioned above, only one credential is supported at this time, so the `credentials` attribute list only ever contains a single entry.
+A request can contain several credentials (a DCQL query with several credential queries). The `credentials` attribute then holds an entry per credential query `id`, each with an array of the verified credentials for that query.
 
 The `claims` attribute contains the actual claims as present in the Verifiable Credential and need to be interpreted by the front-end-verifier. No data types, etc. are available, except in the relevant issuer metadata. It is assumed the front-end-verifier knows in advance the mark-up required for presenting this specific type of Verifiable Credential.
 

@@ -17,6 +17,7 @@ export interface VerifierOptions {
     path:string;
     presentations:string[];
     metadata?: any;
+    allowedRedirectUris?:string[];
 }
 
 export class Verifier {
@@ -33,6 +34,7 @@ export class Verifier {
     public sessions:Map<string,RP>;
     public statusList:StatusList;
     public metadata?:any;
+    public allowedRedirectUris:string[];
 
     public constructor(opts:VerifierOptions)
     {
@@ -46,6 +48,7 @@ export class Verifier {
         this.presentations = opts.presentations;
         this.statusList = new StatusList();
         this.metadata = opts.metadata;
+        this.allowedRedirectUris = opts.allowedRedirectUris ?? [];
     }
 
     public async initialise() {
