@@ -42,6 +42,9 @@ export interface StatusListEntry {
     [x:string]: any;
 }
 
+// cache time in seconds for a status list that has neither an exp nor a ttl
+const DEFAULT_CACHE_TIME = 60 * 60;
+
 export class StatusList
 {
     private cachedLists:CachedLists = {}
@@ -126,8 +129,14 @@ export class StatusList
     {
         debug("determining message of index ", index);
         const encoded = list!.data;
-        const dataList = new Bitstring({buffer:await Bitstring.decodeBits({encoded})});
-        const value = this.getStateValue(dataList, index, size);
+        // IETF Token Status Lists number the bits of a byte from the least significant bit, W3C bitstrings from the
+        // most significant bit (https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/, 4.1)
+        const lsbFirst = list.type == 'ietf';
+        const dataList = new Bitstring({
+            buffer: new Uint8Array(await Bitstring.decodeBits({encoded})),
+            leftToRightIndexing: !lsbFirst
+        });
+        const value = this.getStateValue(dataList, index, size, lsbFirst);
         let message:StatusMessage|null = null;
         for (const msg of messages) {
             if (parseInt(msg.status) === value) {
@@ -168,13 +177,19 @@ export class StatusList
         return retval;
     }
 
-    private getStateValue(bitString:Bitstring, index:number, bitSize:number)
+    private getStateValue(bitString:Bitstring, index:number, bitSize:number, lsbFirst:boolean = false)
     {
         debug("getting state value of bit ", index, " with bit size ", bitSize);
         let retval:number = 0;
         for(let i = 0;i < bitSize; i++) {
-            const bitval = bitString.get((index * bitSize) + i);
-            retval = (retval << 1) | (bitval ? 1 : 0);
+            const bitval = bitString.get((index * bitSize) + i) ? 1 : 0;
+            if (lsbFirst) {
+                // IETF: the first bit of a status value is its least significant bit
+                retval = retval | (bitval << i);
+            }
+            else {
+                retval = (retval << 1) | bitval;
+            }
         }
         debug("state value is ", retval);
         return retval;
@@ -256,7 +271,7 @@ export class StatusList
             purpose: purpose,
             type: type,
             retrieved: new Date(),
-            expires: moment().add(60 * 60, 's').toDate(),
+            expires: moment().add(DEFAULT_CACHE_TIME, 's').toDate(),
             size: size
         };
         switch (type) {
@@ -300,14 +315,46 @@ export class StatusList
             default:
                 throw new Error(`STATUSLIST_INVALID:Unsupported internal type ${type}`);
         }
+        entry.expires = this.determineExpiry(jwt.payload, type, entry.retrieved);
+        debug('status list cached until ', entry.expires);
 
         debug('adding decoded statuslist of type ', type, ' to cache');
         this.cachedLists[statusList] = entry;
     }
 
+    /**
+     * The list is cached until the earliest of its exp claim and its ttl. The ttl is in seconds for an IETF Token
+     * Status List (draft-ietf-oauth-status-list, 5.1) and in milliseconds for a W3C Bitstring Status List
+     * (credentialSubject.ttl). Without either, the list is cached for DEFAULT_CACHE_TIME seconds.
+     */
+    private determineExpiry(payload:any, type:string, retrieved:Date): Date
+    {
+        const candidates:number[] = [];
+        if (typeof payload?.exp == 'number' && isFinite(payload.exp)) {
+            candidates.push(payload.exp * 1000);
+        }
+        if (type == 'ietf') {
+            if (typeof payload?.ttl == 'number' && isFinite(payload.ttl) && payload.ttl >= 0) {
+                candidates.push(retrieved.getTime() + payload.ttl * 1000);
+            }
+        }
+        else {
+            const ttl = payload?.credentialSubject?.ttl;
+            if (typeof ttl == 'number' && isFinite(ttl) && ttl >= 0) {
+                candidates.push(retrieved.getTime() + ttl);
+            }
+        }
+        if (candidates.length == 0) {
+            candidates.push(retrieved.getTime() + DEFAULT_CACHE_TIME * 1000);
+        }
+        return new Date(Math.min(...candidates));
+    }
+
     private async toBitstring(data:Uint8Array): Promise<string>
     {
-        const lst = new Bitstring({buffer: data});
+        // Bitstring uses the underlying ArrayBuffer and ignores the byteOffset. A Node Buffer (as returned by
+        // inflateSync) can be a view into a larger, shared pool, so we pass a copy that starts at offset 0
+        const lst = new Bitstring({buffer: new Uint8Array(data)});
         return lst.encodeBits();
     }
 
