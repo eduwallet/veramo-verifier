@@ -137,12 +137,7 @@ export class DCQLSubmission
                     }
                     break;
                 case 'fed':
-                    if (typeof(verified.payload.fed) !== 'string') {
-                        this.messages.push({code:'OIDFED_ERROR', message:'sd-jwt contains an invalid fed: claim'});
-                    }
-                    else {
-                        await this.handleOIDFed(verified.payload.fed as string, ec);
-                    }
+                    // handled after the loop: the trust chain check needs the vct, which may come later in the payload
                     break;
                 case 'iat':
                     ec.metadata!.issuedAt = moment(verified.payload.iat! * 1000).toISOString();
@@ -159,6 +154,15 @@ export class DCQLSubmission
                 default:
                     ec.claims[key] = verified.payload[key];
                     break;                
+            }
+        }
+
+        if (verified.payload.fed !== undefined) {
+            if (typeof(verified.payload.fed) !== 'string') {
+                this.messages.push({code:'OIDFED_ERROR', message:'sd-jwt contains an invalid fed: claim'});
+            }
+            else {
+                await this.handleOIDFed(verified.payload.fed as string, ec);
             }
         }
 
