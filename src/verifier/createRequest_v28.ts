@@ -1,11 +1,10 @@
-import { getBaseUrl } from "@utils/getBaseUrl";
 import { RP } from "./RP";
 import { replaceParamsInUrl } from "@utils/replaceParamsInUrl";
 import { response_path } from "server/createRoutesForVerifier";
 
 export function createRequest_v28(rp:RP, dcql:any)
 {
-    const response_uri = getBaseUrl() + '/' + rp.verifier.name + replaceParamsInUrl(response_path, {state:rp.session.uuid});
+    const response_uri = rp.verifier.basePath() + replaceParamsInUrl(response_path, {state:rp.session.uuid});
     return {
         // basic RequestObject attributes
         "response_type": 'vp_token', // instructs the wallet to return a vp_token

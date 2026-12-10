@@ -2,6 +2,7 @@ import { RP } from './RP'
 import { Router } from "express";
 import { EventEmitter } from "typeorm/platform/PlatformTools";
 import { getBaseUrl } from "@utils/getBaseUrl";
+import { isSingleTenant } from "@utils/isSingleTenant";
 import { DIDDocument } from "did-resolver";
 import { getPresentationStore, PresentationDefinition } from "presentations/PresentationStore";
 import { StatusList } from "statuslist/StatusList";
@@ -72,9 +73,16 @@ export class Verifier {
         return this.identifier!.did; // workaround for UniMe, which only supports the client_id_scheme 'did'
     }
 
+    // external url of this verifier
     public basePath()
     {
-        return getBaseUrl() + '/' + this.name;
+        return getBaseUrl() + (isSingleTenant() ? '' : '/' + this.name);
+    }
+
+    // path prefix of the endpoints of this verifier, relative to the base url
+    public routePath()
+    {
+        return isSingleTenant() ? '' : this.path;
     }
 
     public async getRPForSession(session:Session): Promise<RP> {

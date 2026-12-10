@@ -22,8 +22,8 @@ export async function getOIDFedInfo(verifier:Verifier, date?:string) {
   };
 
   jwt.payload = {
-    "iss": process.env.BASEURL + '/' + verifier.name,
-    "sub": process.env.BASEURL + '/' + verifier.name,
+    "iss": verifier.basePath(),
+    "sub": verifier.basePath(),
     "iat": moment(date).unix(),
     "exp": moment(date).unix() + 300,
     "metadata": {

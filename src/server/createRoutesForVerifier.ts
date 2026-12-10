@@ -6,6 +6,7 @@ import { getBaseUrl } from '@utils/getBaseUrl';
 import { checkOffer, checkStatus, createOffer, getDidSpec, getOffer, getPresentationDef, receiveResponse } from './endpoints';
 import { createDcqlOffer } from './endpoints/createDcqlOffer';
 import { getOIDFed } from './endpoints/getOIDFed';
+import { isSingleTenant } from '@utils/isSingleTenant';
 
 const debug = Debug(`verifier:server`)
 
@@ -21,30 +22,33 @@ export async function createRoutesForVerifier(verifier:Verifier, app:Express) {
     debug('creating routes for ', verifier.name);
 
     verifier.router = express.Router();
-    app.use(getBasePath(getBaseUrl() + verifier.path), verifier.router);
+    app.use(isSingleTenant() ? '/' : getBasePath(getBaseUrl() + verifier.path), verifier.router);
 
     createOffer(
         verifier,
         create_offer_path,
-        verifier.path + get_offer_path,
-        verifier.path + response_path,
-        verifier.path + get_presentation_path,
-        verifier.path + check_offer_path
+        verifier.routePath() + get_offer_path,
+        verifier.routePath() + response_path,
+        verifier.routePath() + get_presentation_path,
+        verifier.routePath() + check_offer_path
     );
 
     createDcqlOffer(
         verifier,
         create_dcql_offer_path,
-        verifier.path + get_offer_path,
-        verifier.path + response_path,
-        verifier.path + check_offer_path
+        verifier.routePath() + get_offer_path,
+        verifier.routePath() + response_path,
+        verifier.routePath() + check_offer_path
     );
 
     getOffer(verifier, get_offer_path);
     receiveResponse(verifier, response_path);
     checkOffer(verifier, check_offer_path);
     checkStatus(verifier, check_status_path);
-    getDidSpec(verifier);
+    // in single-tenant mode, a did:web document is published using the path setting of the identifier
+    if (!isSingleTenant()) {
+        getDidSpec(verifier);
+    }
     getPresentationDef(verifier, get_presentation_path);
     getOIDFed(verifier);
 }

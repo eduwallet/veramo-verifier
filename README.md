@@ -19,6 +19,7 @@ LISTEN_ADDRESS=<network interface address to bind to, default 0.0.0.0>
 BASEURL=<base Url for the verifier agent, default https://verifier.dev.eduwallet.nl>
 BEARER_TOKEN=<token used for the generic administrative interface>
 PASSPHRASE=<token used for encryption of private keys in the database>
+SINGLE_TENANT=<set to a non-empty value to serve a single verifier on the root, see below>
 
 OIDFED_KEY=alias of the identifier key to use for OID Federation purposes
 OIDFED_ADMIN_CONTACT=contact e-mail address for administrative purposes
@@ -136,6 +137,14 @@ Example:
 ```
 
 This example defines a verifier endpoint for the `sportscentre`. The `adminToken` is used for front-end interaction. The verifier refers to a previously configured `did` using the `did` attribute, which contains an alias. 
+
+### Single Tenant
+
+By default, the Veramo-Verifier serves several verifiers, each under its own subpath. It can also serve just one verifier, with a separate container for each verifier.
+
+To do so, set the `SINGLE_TENANT` environment variable to a non-empty value. All verifier endpoints are then served on the root of the application: `/:instance/get-offer/:state` becomes `/get-offer/:state`, and the same applies to every other `/:instance/...` endpoint in this document. The administration API does not change.
+
+Only one verifier is served. If more are configured, the first one loaded is used and the others are skipped with a warning in the log. The `name` and `path` of the verifier are no longer part of any URL, so `BASEURL` has to be the external url of this verifier. A `did:web` DID has to match that url as well. To publish its DID document, set the `path` of the identifier, usually to `/.well-known/did.json`.
 
 ## Interfaces
 

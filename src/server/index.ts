@@ -12,6 +12,7 @@ import { createRoutesForVerifier } from './createRoutesForVerifier';
 import { createRoutesForAdmin } from './admin/createRoutesForAdmin';
 import { getDIDConfigurationStore } from 'dids/Store';
 import { getDidWebSpec } from './endpoints/getDidSpec';
+import { isSingleTenant } from '@utils/isSingleTenant';
 
 const PORT = process.env.PORT ? Number.parseInt(process.env.PORT) : 5000
 const LISTEN_ADDRESS = process.env.LISTEN_ADDRESS ?? '0.0.0.0'
@@ -31,8 +32,13 @@ export async function initialiseServer() {
     createRoutesForAdmin(app);
 
     const store = getVerifierStore();
-    debug('creating routes for each verifier instance', Object.keys(store));
-    for (const verifier of Object.values(store)) {
+    let verifiers = Object.values(store);
+    if (isSingleTenant() && verifiers.length > 1) {
+        console.warn(`SINGLE_TENANT is set: serving verifier '${verifiers[0].name}', skipping ${verifiers.slice(1).map((v) => `'${v.name}'`).join(', ')}`);
+        verifiers = verifiers.slice(0, 1);
+    }
+    debug('creating routes for each verifier instance', verifiers.map((v) => v.name));
+    for (const verifier of verifiers) {
         bearerAdminForVerifier(verifier);
         await createRoutesForVerifier(verifier, app);
     }
