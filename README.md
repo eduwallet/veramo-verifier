@@ -35,7 +35,7 @@ Run `yarn` to install the basic packages:
 
 ## Configuration
 
-Configuration falls into three categories:
+Configuration falls into three categories, read from the `conf/` directory. Presentations and verifiers are only configured using these files: they are not stored in the database, so a restart is needed to apply a change.
 
 - dids
 - presentations
@@ -161,6 +161,10 @@ To support the Credential Verification process, the Veramo-Verifier has some add
 - `/:instance/get-presentation/:presentation`: the endpoint to get a specific presentation definition
 - `/:instance/response/:state`: the endpoint to which the wallet sends its verification response
 
+## Administration API
+
+If `BEARER_TOKEN` is set, the administration API is available using that token. Presentations and verifiers can only be listed (`GET /api/presentations` and `GET /api/verifiers`). Identifiers can be listed and managed on `/api/identifiers`.
+
 ## OpenID Federation
 
 This verifier version supports OpenID Federation. Please set the relevant environment variables to fill the relevant configurations:
@@ -235,7 +239,7 @@ An issuer that verifies a presentation before it issues a credential adds two op
 * `presentation_during_issuance` (default `false`): the Veramo-Verifier waits for the verification of the wallet response. If the verification succeeds, the `direct_post` response is a JSON object with a random `presentation_during_issuance_session`. Otherwise it is a `400` with `{"error": "invalid_request"}`. The value is also returned in the `result` of the check offer response as `presentationDuringIssuanceSession`. A response is accepted if it contains at least one credential and all messages have one of the codes `JWT_VERIFIED`, `CREDENTIAL_OK`, `STATUS_LIST_VALID`, `NO_STATUS_LIST`, `VCDM1.1`, `VCDM2` or `OIDFED_OK`.
 * `redirectUri` (only with `presentation_during_issuance`): the URI that the wallet sends the user agent to after a successful response. It must be an `https` URI without fragment and has to match (origin and path) one of the `allowedRedirectUris` of the verifier. The `direct_post` response contains it as `redirect_uri`, with a random `response_code` added. The code is also in the check offer `result` as `responseCode`.
 
-`allowedRedirectUris` is a list in the verifier configuration (and `allowed_redirect_uris`, a JSON encoded list, in the administration API). Without entries, no `redirectUri` is accepted.
+`allowedRedirectUris` is a list in the verifier configuration. Without entries, no `redirectUri` is accepted.
 
 ### Check Offer
 

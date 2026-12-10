@@ -1,7 +1,8 @@
 import { getDbConnection } from "database/index";
-import { Identifier, Key, Presentation } from "database/entities/index";
+import { Identifier, Key } from "database/entities/index";
 import moment from "moment";
-import { Verifier } from "database/entities/Verifier";
+import { PresentationDefinition } from "presentations/PresentationStore";
+import { Verifier } from "verifier/Verifier";
 
 export interface DataList {
     offset: number;
@@ -66,21 +67,18 @@ export interface PresentationScheme
     purpose:string;
     input_descriptors?:string;
     query?:string;
-    saved: string;
-    updated:string;
 }
 
-export async function presentationToScheme(data:Presentation)
+// the id is only a sequence number in the listing, the shortname identifies the presentation
+export function presentationToScheme(data:PresentationDefinition, id:number)
 {
     const retval:PresentationScheme = {
-        id: data.id,
-        shortname: data.shortname,
+        id,
+        shortname: data.id,
         name: data.name,
         purpose: data.purpose,
-        input_descriptors: data.input_descriptors,
-        query: data.query,
-        saved: moment(data.saveDate).format('YYYY-MM-DD HH:mm:ss'),
-        updated: moment(data.updateDate).format('YYYY-MM-DD HH:mm:ss')
+        ...(data.input_descriptors && {input_descriptors: JSON.stringify(data.input_descriptors)}),
+        ...(data.query && {query: JSON.stringify(data.query)})
     };
     return retval;
 }
@@ -95,22 +93,19 @@ export interface VerifierScheme
     admin_token:string;
     presentations:string;
     metadata?:string;
-    saved: string;
-    updated:string;
 }
 
-export async function verifierToScheme(data:Verifier)
+// the id is only a sequence number in the listing, the name identifies the verifier
+export function verifierToScheme(data:Verifier, id:number)
 {
     const retval:VerifierScheme = {
-        id: data.id,
+        id,
         path: data.path,
         name: data.name,
         did: data.did,
-        presentations: data.presentations ?? '[]',
-        admin_token: data.admin_token,
-        metadata: data.metadata,
-        saved: moment(data.saveDate).format('YYYY-MM-DD HH:mm:ss'),
-        updated: moment(data.updateDate).format('YYYY-MM-DD HH:mm:ss')
+        presentations: JSON.stringify(data.presentations ?? []),
+        admin_token: data.adminToken,
+        ...(data.metadata && {metadata: JSON.stringify(data.metadata)})
     };
     return retval;
 }

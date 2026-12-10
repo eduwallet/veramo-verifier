@@ -3,9 +3,6 @@ const debug = Debug("verifier:presentations");
 
 import { loadJsonFiles } from "@utils/loadJsonFiles";
 import { resolveConfPath } from "@utils/resolveConfPath";
-import { getDbConnection } from "database/index";
-import { Presentation } from "database/entities/Presentation";
-import { hasAdminBearerToken } from '@utils/adminBearerToken';
 
 export interface ClaimPresentation {
     id?:string;
@@ -49,99 +46,17 @@ export function getPresentationStore() {
     return _store;
 }
 
-async function readFromDB()
-{
-    try {
-        const dbConnection = getDbConnection();
-        const repo = dbConnection.getRepository(Presentation);
-        const objs = await repo.createQueryBuilder('presentation').getMany();
-        for (const obj of objs) {
-            const cfg:PresentationDefinition = {
-                id: obj.shortname,
-                name: obj.name,
-                purpose: obj.purpose,
-                input_descriptors: obj.input_descriptors,
-                query: obj.query
-            }
-            try {
-                if (cfg.input_descriptors) {
-                    cfg.input_descriptors = JSON.parse(cfg.input_descriptors);
-                }
-            }
-            catch {
-                cfg.input_descriptors = null;
-            }
-            try {
-                if (cfg.query) {
-                    cfg.query = JSON.parse(cfg.query);
-                }
-            }
-            catch {
-                cfg.query = null;
-            }
-            if (cfg.input_descriptors || cfg.query) {
-                _store[obj.shortname] = cfg;
-            }
-        }
-    }
-    catch (e) {
-        console.error("Caught exception on presentation initialisation", e);
-    }
-}
-
-async function clearDB()
-{
-    try {
-        const dbConnection = getDbConnection();
-        const repo = dbConnection.getRepository(Presentation);
-        await repo.clear();
-    }
-    catch (e) {
-        console.error("Caught exception on presentation initialisation", e);
-    }
-}
-
-async function readFromFile()
-{
-    try {
-        const dbConnection = getDbConnection();
-        const repo = dbConnection.getRepository(Presentation);
-    
-        try {
-            const options = loadJsonFiles<PresentationDefinition>({path: resolveConfPath('presentations')});
-            for (const opt of options.asArray) {
-                if (!Object.keys(_store).includes(opt.id)) {
-                    _store[opt.id] = opt;
-
-                    const obj = new Presentation();
-                    obj.shortname = opt.id;
-                    obj.name = opt.name;
-                    obj.purpose = opt.purpose;
-                    if (opt.input_descriptors) {
-                        obj.input_descriptors = JSON.stringify(opt.input_descriptors);
-                    }
-                    if (opt.query) {
-                        obj.query  = JSON.stringify(opt.query);
-                    }
-                    await repo.save(obj);
-                }
-            }
-        }
-        catch (e) {
-            debug("Missing presentation conf path", e);
-        }
-    }
-    catch (e) {
-        console.error("Caught exception on presentation initialisation", e);
-    }
-}
-
 export async function initialisePresentationStore() {
-    if (hasAdminBearerToken()) {
-        await readFromDB();
+    try {
+        const options = loadJsonFiles<PresentationDefinition>({path: resolveConfPath('presentations')});
+        for (const opt of options.asArray) {
+            if (!Object.keys(_store).includes(opt.id)) {
+                _store[opt.id] = opt;
+            }
+        }
+        debug("loaded presentations", Object.keys(_store));
     }
-    else {
-        await clearDB();
+    catch (e) {
+        console.error("Caught exception on presentation initialisation", e);
     }
-    await readFromFile(); 
 }

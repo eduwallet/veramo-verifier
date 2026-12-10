@@ -6,6 +6,7 @@ import { EncKey1762521078111 } from './5.EncKey.js';
 import { Sessions1764077942111 } from './6.Sessions.js';
 import { VerMetadata1768311183222 } from './7.VerMetadata.js';
 import { RedirectUris1789000000000 } from './8.RedirectUris.js';
+import { DropConfigTables1796900000000 } from './9.DropConfigTables.js';
 
 export * from './migration-functions.js'
 
@@ -17,5 +18,6 @@ export const migrations = [
   EncKey1762521078111,
   Sessions1764077942111,
   VerMetadata1768311183222,
-  RedirectUris1789000000000
+  RedirectUris1789000000000,
+  DropConfigTables1796900000000
 ]

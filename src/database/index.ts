@@ -3,7 +3,7 @@ import { getEnv } from 'utils/getEnv';
 import { DataSource } from 'typeorm'
 import { migrations } from './migrations/index'
 import { PostgresConnectionOptions } from 'typeorm/driver/postgres/PostgresConnectionOptions'
-import { Identifier, Key, Presentation, PrivateKey, Session, Verifier } from './entities';
+import { Identifier, Key, PrivateKey, Session } from './entities';
 
 const debug = Debug(`verifier:db`)
 const schema = getEnv('DB_SCHEMA', 'verifier');
@@ -23,7 +23,7 @@ const dbConfig: PostgresConnectionOptions = {
   database: database,
   applicationName: schema,
   entities: [
-    Identifier, Key, Presentation, PrivateKey, Session, Verifier
+    Identifier, Key, PrivateKey, Session
   ],
   migrations: [
     ...migrations,
