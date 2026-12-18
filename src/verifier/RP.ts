@@ -17,6 +17,9 @@ import { Session } from "database/entities/Session";
 import { findKeyOfJwt } from "@utils/findKeyOfJwt";
 import { jwkThumbprint } from "@utils/jwkThumbprint";
 
+// allowed clock difference in seconds when checking exp and iat of an id_token
+const idTokenClockSkew = 60;
+
 // https://www.rfc-editor.org/rfc/rfc9278.html
 const jwkThumbprintURN = 'urn:ietf:params:oauth:jwk-thumbprint';
 function isJwkThumbprintSubject(subject:any) {
@@ -153,6 +156,9 @@ export class RP {
         if (!await jwt.verify(skey)) {
             return this.idTokenError('Signature could not be validated', token);
         }
+        if (!this.validateIDTokenClaims(jwt, token)) {
+            return false;
+        }
         this.session.data.result!.issuer = jwt.payload!.iss ?? subject;
         return true;
     }
@@ -200,6 +206,44 @@ export class RP {
             this.idTokenError('Could not create a key from sub_jwk claim', token);
             return null;
         }
+    }
+
+    // https://openid.net/specs/openid-connect-self-issued-v2-1_0-13.html#section-11.1
+    // steps 2 (aud), 6 (exp) and 7 (nonce)
+    private validateIDTokenClaims(jwt:JWT, token:string): boolean
+    {
+        const payload = jwt.payload ?? {};
+
+        // aud must contain the client_id we sent. Depending on the request version that is
+        // either the plain DID or the DID prefixed with the client identifier prefix
+        const sentClientId = this.session.data.authorizationRequest?.client_id;
+        const clientIds = [this.verifier.clientId(), 'decentralized_identifier:' + this.verifier.clientId()];
+        if (sentClientId) {
+            clientIds.push(sentClientId);
+        }
+        const audiences:any[] = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+        if (!audiences.some((aud) => typeof(aud) == 'string' && clientIds.includes(aud))) {
+            return this.idTokenError('aud claim does not contain our client_id', token);
+        }
+
+        // the current time must be before exp, allowing for a small clock skew
+        const now = Math.floor(Date.now() / 1000);
+        if (typeof(payload.exp) != 'number') {
+            return this.idTokenError('Missing or invalid exp claim', token);
+        }
+        if (now > payload.exp + idTokenClockSkew) {
+            return this.idTokenError('ID token has expired', token);
+        }
+        if (typeof(payload.iat) == 'number' && payload.iat > now + idTokenClockSkew) {
+            return this.idTokenError('ID token was issued in the future', token);
+        }
+
+        // the nonce must be present and equal to the nonce of this session. Each session
+        // gets a fresh nonce, so a token replayed into another session fails here
+        if (!payload.nonce || payload.nonce !== this.session.data.nonce) {
+            return this.idTokenError('nonce claim does not match the request', token);
+        }
+        return true;
     }
 
     private idTokenError(message:string, token:string): false
