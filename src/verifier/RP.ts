@@ -6,7 +6,7 @@ import { v4 } from 'uuid';
 import { DCQLSubmission, ExtractedCredential } from "./DCQLSubmission";
 import { DCQL, Message } from "types";
 import { PresentationDefinition } from "presentations/PresentationStore";
-import { Factory } from "@muisit/cryptokey";
+import { CryptoKey, Factory } from "@muisit/cryptokey";
 import { JWT } from "@muisit/simplejwt";
 import { AuthorizationRequest } from "types/authrequest";
 import { AuthorizationResponse, Presentation, PresentationResult } from "types/authresponse";
@@ -15,6 +15,13 @@ import { createRequest_v25 } from "./createRequest_v25";
 import { PresentationSubmission } from "./PresentationSubmission";
 import { Session } from "database/entities/Session";
 import { findKeyOfJwt } from "@utils/findKeyOfJwt";
+import { jwkThumbprint } from "@utils/jwkThumbprint";
+
+// https://www.rfc-editor.org/rfc/rfc9278.html
+const jwkThumbprintURN = 'urn:ietf:params:oauth:jwk-thumbprint';
+function isJwkThumbprintSubject(subject:any) {
+    return typeof(subject) == 'string' && subject.startsWith(jwkThumbprintURN);
+}
 
 export enum RPStatus {
     INIT = 'INITIALIZED',
@@ -116,48 +123,93 @@ export class RP {
             }
         }
         catch {
-            this.session.data.result!.messages.push({
-                code: 'INVALID_JWT',
-                message: 'Could not decode JWT',
-                jwt: token
-            });
-            return false;
+            return this.idTokenError('Could not decode JWT', token);
         }
 
         // https://openid.net/specs/openid-connect-self-issued-v2-1_0-13.html#section-11
         // iss and sub must be equal
         // TODO: Sphereon only sends iss, not sub....
         if (jwt.payload?.iss && jwt.payload?.sub && jwt.payload.iss != jwt.payload.sub) {
-            this.session.data.result!.messages.push({
-                code: 'INVALID_JWT',
-                message: 'iss and sub claims invalid',
-                jwt: token
-            });
-            return false;
+            return this.idTokenError('iss and sub claims invalid', token);
         }
-        else {
-            const skey = await findKeyOfJwt(jwt);
+
+        const subject = jwt.payload?.sub ?? jwt.payload?.iss;
+        let skey:CryptoKey|null;
+        // https://openid.net/specs/openid-connect-self-issued-v2-1_0-13.html#section-8
+        // the JWK Thumbprint subject syntax type requires the key in sub_jwk, the DID type forbids it
+        if (jwt.payload?.sub_jwk || isJwkThumbprintSubject(subject)) {
+            skey = await this.keyFromSubJwk(jwt, subject, token);
             if (!skey) {
-                this.session.data.result!.messages.push({
-                    code: 'INVALID_JWT',
-                    message: 'Could not find a signing key',
-                    jwt: token
-                });
                 return false;
             }
-            else {
-                if (!jwt.verify(skey)) {
-                    this.session.data.result!.messages.push({
-                        code: 'INVALID_JWT',
-                        message: 'Signature could not be validated',
-                        jwt: token
-                    });
-                    return false;
-                }
+        }
+        else {
+            skey = await findKeyOfJwt(jwt);
+            if (!skey) {
+                return this.idTokenError('Could not find a signing key', token);
             }
         }
-        this.session.data.result!.issuer = jwt.payload!.iss;
+
+        if (!await jwt.verify(skey)) {
+            return this.idTokenError('Signature could not be validated', token);
+        }
+        this.session.data.result!.issuer = jwt.payload!.iss ?? subject;
         return true;
+    }
+
+    // https://openid.net/specs/openid-connect-self-issued-v2-1_0-13.html#section-11.1
+    // validation of a Self-Issued ID Token using the JWK Thumbprint subject syntax type
+    private async keyFromSubJwk(jwt:JWT, subject:any, token:string): Promise<CryptoKey|null>
+    {
+        const subJwk = jwt.payload?.sub_jwk;
+        if (!subJwk || typeof(subJwk) != 'object') {
+            this.idTokenError('Missing sub_jwk claim for JWK Thumbprint subject', token);
+            return null;
+        }
+        if (typeof(subject) != 'string' || !subject.length) {
+            this.idTokenError('Missing sub claim', token);
+            return null;
+        }
+        if (subject.startsWith('did:')) {
+            this.idTokenError('sub_jwk claim is not allowed for a DID subject', token);
+            return null;
+        }
+
+        const thumbprint = jwkThumbprint(subJwk);
+        if (!thumbprint) {
+            this.idTokenError('Unsupported or invalid key in sub_jwk claim', token);
+            return null;
+        }
+        // the normative text requires a bare base64url thumbprint, but the examples in the spec
+        // use the RFC 9278 URN form, so accept both
+        if (subject != thumbprint && subject != jwkThumbprintURN + ':sha-256:' + thumbprint) {
+            this.idTokenError('sub claim does not match thumbprint of sub_jwk', token);
+            return null;
+        }
+
+        const allowedAlgs:string[] = this.verifier.getMetadata().id_token_signing_alg_values_supported ?? [];
+        if (!jwt.header?.alg || !allowedAlgs.includes(jwt.header.alg)) {
+            this.idTokenError('Signing algorithm not supported', token);
+            return null;
+        }
+
+        try {
+            return await Factory.createFromJWK(subJwk);
+        }
+        catch {
+            this.idTokenError('Could not create a key from sub_jwk claim', token);
+            return null;
+        }
+    }
+
+    private idTokenError(message:string, token:string): false
+    {
+        this.session.data.result!.messages.push({
+            code: 'INVALID_JWT',
+            message: message,
+            jwt: token
+        });
+        return false;
     }
 
     public async processResponse(state:string, response:AuthorizationResponse, awaitVerification:boolean = false) {

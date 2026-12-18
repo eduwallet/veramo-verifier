@@ -111,7 +111,7 @@ export class Verifier {
             //"scopes_supported": [Scope.OPENID],
             "subject_types_supported": ['pairwise'],
             // https://openid.net/specs/openid-connect-self-issued-v2-1_0-13.html#section-7.5
-            "subject_syntax_types_supported": ['did:jwk', 'did:key'],
+            "subject_syntax_types_supported": ['urn:ietf:params:oauth:jwk-thumbprint', 'did:jwk', 'did:key'],
             "vp_formats_supported": this.vpFormats()
         }, this.metadata ?? {});
     }
