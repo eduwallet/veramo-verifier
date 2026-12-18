@@ -174,6 +174,12 @@ This verifier version supports OpenID Federation. Please set the relevant enviro
 - `OIDFED_AUTH`: base url of the directly supervising authority (the authority hint)
 - `OIDFED_TA`: base url of the trust anchor to use for resolving trust chains
 
+### Controlled Identifiers
+
+The `issuer` of a credential is expected to be a did. If the did cannot be resolved and the issuer is a `https` URL, it is resolved as a [Controlled Identifier](https://www.w3.org/TR/cid-1.0/): the document at that URL must have that URL as `id`, and the signing key must be a verification method in `assertionMethod` that is controlled by that identifier. A `kid` fragment (like `#0`) selects the verification method; without a `kid`, the first `assertionMethod` is used. The document is fetched without following redirects, with a timeout and size limit, and addresses on internal networks are refused.
+
+- `CID_ALLOW_INSECURE`: set to `true` to allow Controlled Identifiers on `http` URLs and on non-public addresses (development only)
+
 The `OIDFED_KEY` must be configured in the `dids` configuration as a regular key. Do not reuse another key for this, OpenID Federation states that these keys must only ever be used for OpenID Federation purposes.
 
 The `OIDFED_ADMIN_CONTACT` is used verbatim in the OpenID Federation metadata hosted at `<base-url>/<tenant>/.well-known/openid-federation`. The `OIDFED_AUTH` url is added there as the `authority_hint` and should match the supervising entity at which this leaf is registered. The tool signs the OpenID Federation metadata with the indicated `OIDFED_KEY`.

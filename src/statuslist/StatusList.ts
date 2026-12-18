@@ -258,7 +258,7 @@ export class StatusList
         if (!ckey) {
             throw new Error('STATUSLIST_INVALID:Statuslist could not be verified');
         }
-        if (!jwt.verify(ckey)) {
+        if (!await jwt.verify(ckey)) {
             throw new Error('STATUSLIST_INVALID:Statuslist could not be verified');
         }
         if (!jwt.payload) {

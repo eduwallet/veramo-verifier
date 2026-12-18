@@ -8,6 +8,7 @@ import { Presentation } from 'types/authresponse';
 import { CredentialPresentation } from 'presentations/PresentationStore';
 import { JWT } from '@muisit/simplejwt';
 import { Factory } from '@muisit/cryptokey';
+import { resolveIdentifier, splitKid } from 'utils/resolveIdentifier';
 import { validateStatusLists } from './validateStatusLists';
 import { fromString } from "uint8arrays";
 import { SDJwtVcInstance } from '@sd-jwt/sd-jwt-vc';
@@ -261,6 +262,33 @@ export class DCQLSubmission
         else if(claims.issuer.id) {
             ec.issuer = claims.issuer.id;
         }
+
+        // The signature of the credential must verify against the key of the issuer that the credential claims. Using
+        // the issuer here instead of the kid or iss header prevents signing with a key of someone else.
+        // Failures are reported as VC_ERROR messages, but the credential is still extracted.
+        const kid = splitKid(jwt.header?.kid);
+        if (!ec.issuer || (kid.id && kid.id !== ec.issuer)) {
+            this.messages.push({code: 'VC_ERROR', message: this.credentialId + `: credential key identifier does not match the issuer`});
+        }
+        else {
+            const issuerKey = await resolveIdentifier(ec.issuer, kid.keyRef);
+            if (!issuerKey) {
+                this.messages.push({code: 'VC_ERROR', message: this.credentialId + `: could not resolve the signing key of the credential issuer`});
+            }
+            else {
+                let signatureValid = false;
+                try {
+                    signatureValid = await jwt.verify(issuerKey);
+                }
+                catch (e) {
+                    debug("Caught error verifying credential signature", e);
+                }
+                if (!signatureValid) {
+                    this.messages.push({code: 'VC_ERROR', message: this.credentialId + `: could not verify signature of the credential`});
+                }
+            }
+        }
+
         let vc:any;
 
         switch (format) {
@@ -415,7 +443,7 @@ export class DCQLSubmission
         // check that the key used to sign the credential is actually in the metadata vc_issuer list
         if (ec.issuer) {
             debug("resolving issuer of the credential", ec.issuer);
-            const skey = await Factory.resolve(ec.issuer!);
+            const skey = await resolveIdentifier(ec.issuer);
             if (!skey) {
                 this.messages.push({code: 'OIDFED_ERROR', message: `could not resolve credential signing key, failed to match OIDFed metadata`});
                 retval = true;
